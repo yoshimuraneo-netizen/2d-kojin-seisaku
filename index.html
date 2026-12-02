@@ -2,23 +2,30 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>東弾幕信 - 弾幕シューティング</title>
   <style>
+    html, body { height: 100%; }
     body {
       margin: 0; background: #080a10; color: #fff;
       font-family: 'Courier New', monospace, sans-serif;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      min-height: 100vh; overflow: hidden; user-select: none;
+      display: flex; align-items: center; justify-content: center;
+      width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; user-select: none;
     }
     #game-container {
       box-shadow: 0 0 35px rgba(0, 180, 255, 0.45);
       border: 2px solid #3a4a6b; border-radius: 8px;
       transition: transform 0.7s cubic-bezier(0.25, 1, 0.35, 1);
       transform-origin: center center;
+      flex: none; overflow: hidden; line-height: 0; box-sizing: border-box;
     }
-    canvas { display: block; background: #05060a; cursor: pointer; }
+    canvas { display: block; background: #05060a; cursor: pointer; width: 100%; height: 100%; }
     .instructions {
-      margin-top: 10px; font-size: 13px; color: #9cb1d6; text-align: center; line-height: 1.6;
+      position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%);
+      z-index: 10; margin: 0; padding: 5px 12px; border-radius: 6px;
+      background: rgba(5, 10, 25, 0.75);
+      font-size: 13px; color: #9cb1d6; text-align: center; line-height: 1.6;
+      white-space: nowrap; pointer-events: none;
     }
     .key {
       background: #1c2638; border: 1px solid #4a638d; padding: 2px 6px; border-radius: 4px; color: #e0eeff;
@@ -44,6 +51,20 @@
   const container = document.getElementById("game-container");
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d");
+
+  // --- PCフルサイズ表示：内部解像度（480x640 / 640x480）はそのまま、
+  // 表示だけ縦横比を保って画面いっぱいに広げる ---
+  function fitGameToScreen() {
+    const aspect = canvas.width / canvas.height;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let w, h;
+    if (vw / vh > aspect) { h = vh; w = Math.floor(h * aspect); }
+    else { w = vw; h = Math.floor(w / aspect); }
+    container.style.width = w + "px";
+    container.style.height = h + "px";
+  }
+  window.addEventListener("resize", fitGameToScreen);
+  fitGameToScreen();
 
   // --- サウンド合成 ---
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -103,6 +124,41 @@
     NORMAL: { name:"NORMAL", color:"#4cc9f0", desc:"弾幕とレーザー融合の標準仕様", zakoWay:3, zakoSpeed:1.4, bossSpeedMul:1.0, normalSpread:5, spell1Arms:6, spell2Offsets:[-0.3,-0.1,0.1,0.3], spell3Count:28, streamCount:4, laserWarnTime:28, laserWidth:9, laserRotSpeed:0.010, bossDefense:4.0, midbossSpellArms:6 },
     HARD: { name:"HARD", color:"#ef233c", desc:"極太レーザーと高密度弾幕", zakoWay:5, zakoSpeed:1.65, bossSpeedMul:1.2, normalSpread:7, spell1Arms:8, spell2Offsets:[-0.35,-0.21,-0.07,0.07,0.21,0.35], spell3Count:36, streamCount:5, laserWarnTime:22, laserWidth:11, laserRotSpeed:0.013, bossDefense:4.5, midbossSpellArms:8 }
   };
+
+  // --- 雑魚敵の種類 ---
+  // weaver: 従来の青い三角（波打ちながら自機狙い3WAY）
+  // rusher: 橙の菱形（弾を撃たず自機へ突っ込む、速い・HP2）
+  // sniper: 紫の丸（ゆっくり漂い、速い単発狙撃）
+  // tank: 緑の六角（遅い・HP12、5WAY扇状弾）
+  const ENEMY_TYPES = {
+    weaver: { hp: 4, speed: 1.6, sway: 1.6, radius: 18, score: 200, shotInterval: 75, color: "#3a86ff", edge: "#60a5fa" },
+    rusher: { hp: 2, speed: 3.0, sway: 0, radius: 16, score: 300, shotInterval: 9999, color: "#fb5607", edge: "#ff9f1c" },
+    sniper: { hp: 3, speed: 1.0, sway: 0.8, radius: 16, score: 300, shotInterval: 55, color: "#b5179e", edge: "#e0aaff" },
+    tank: { hp: 12, speed: 0.8, sway: 0.6, radius: 26, score: 500, shotInterval: 110, color: "#06d6a0", edge: "#80ed99" }
+  };
+  function pickEnemyType() {
+    // 最初の8秒はウィーバーのみ、その後ラッシャーとスナイパー、
+    // 18秒からタンクも出る（いきなり全種出て混乱しないように）
+    if (waveTime < 8) return "weaver";
+    const r = Math.random();
+    if (waveTime >= 18) {
+      if (r < 0.45) return "weaver";
+      if (r < 0.65) return "rusher";
+      if (r < 0.85) return "sniper";
+      return "tank";
+    }
+    if (r < 0.55) return "weaver";
+    if (r < 0.78) return "rusher";
+    return "sniper";
+  }
+  function spawnEnemy() {
+    const type = pickEnemyType(), st = ENEMY_TYPES[type];
+    const isH = (scrollMode === "HORIZ");
+    const base = isH
+      ? { x: canvas.width + 25, y: 40 + Math.random() * (canvas.height - 80) }
+      : { x: 40 + Math.random() * (canvas.width - 80), y: -25 };
+    return { ...base, type, hp: st.hp, maxHp: st.hp, timer: Math.random() * 100, shotTimer: 30 + Math.random() * 40 };
+  }
 
   // --- ゲーム状態 ---
   let gameState = "TITLE"; // TITLE, SELECT_STYLE, SELECT_DIFF, RANKING, WAVE, MIDBOSS_WARNING, MIDBOSS, WARNING, BOSS, BOSS_DEFEATED, RESULT, EXIT
@@ -194,12 +250,14 @@
     } else {
       canvas.width = 480; canvas.height = 640;
     }
+    fitGameToScreen();
   }
 
   // マウス操作
   canvas.addEventListener("mousemove", (e) => {
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    // 表示が拡大されていても内部座標（480x640等）に換算する
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width), my = (e.clientY - rect.top) * (canvas.height / rect.height);
     if (gameState === "TITLE") {
       titleButtons.forEach((btn, idx) => { if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) titleMenuIndex = idx; });
     } else if (gameState === "SELECT_STYLE") {
@@ -217,7 +275,8 @@
   canvas.addEventListener("click", (e) => {
     initAudio();
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    // 表示が拡大されていても内部座標（480x640等）に換算する
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width), my = (e.clientY - rect.top) * (canvas.height / rect.height);
     if (gameState === "TITLE") {
       titleButtons.forEach((btn, idx) => { if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) selectTitleMenu(idx); });
     } else if (gameState === "SELECT_STYLE") {
@@ -364,7 +423,7 @@
       e.hp -= 20; spawnExplosion(e.x, e.y, "#ffaa00", 12);
       if (Math.random() < 0.7) items.push({ x: e.x, y: e.y, vx: isH ? -1.2 : 0, vy: isH ? 0 : 1.2, type: 'power' });
       if (Math.random() < 0.5) items.push({ x: e.x + (isH?0:10), y: e.y + (isH?10:0), vx: isH ? -1.1 : 0, vy: isH ? 0 : 1.1, type: 'life' });
-      enemies.splice(i, 1); score += 300;
+      enemies.splice(i, 1); score += (ENEMY_TYPES[e.type] || ENEMY_TYPES.weaver).score;
     }
     const isMidOnScreen = isH ? midboss.x <= canvas.width - 40 : midboss.y >= 40;
     if (gameState === "MIDBOSS" && midboss.active && isMidOnScreen) {
@@ -453,11 +512,7 @@
     spawnTimer++;
     const isH = (scrollMode === "HORIZ");
     if (spawnTimer % 65 === 0) {
-      if (isH) {
-        enemies.push({ x: canvas.width + 25, y: 40 + Math.random() * (canvas.height - 80), hp: 4, maxHp: 4, timer: Math.random() * 100 });
-      } else {
-        enemies.push({ x: 40 + Math.random() * (canvas.width - 80), y: -25, hp: 4, maxHp: 4, timer: Math.random() * 100 });
-      }
+      enemies.push(spawnEnemy());
     }
     if (!midboss.defeated) {
       if (waveTime >= 30 && !midboss.active) {
@@ -606,20 +661,54 @@
     updateSpawner();
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
-      if (isH) {
-        e.x -= 1.6; e.timer += 0.04; e.y += Math.sin(e.timer) * 1.6;
-        e.y = Math.max(16, Math.min(canvas.height - 16, e.y));
+      const st = ENEMY_TYPES[e.type] || ENEMY_TYPES.weaver;
+      // 移動（タイプ別）
+      if (e.type === "rusher") {
+        // 自機へ少し寄りながらまっすぐ突っ込む
+        if (isH) {
+          e.x -= st.speed;
+          e.y += Math.max(-1.5, Math.min(1.5, (player.y - e.y) * 0.05));
+          e.y = Math.max(16, Math.min(canvas.height - 16, e.y));
+        } else {
+          e.y += st.speed;
+          e.x += Math.max(-1.5, Math.min(1.5, (player.x - e.x) * 0.05));
+          e.x = Math.max(16, Math.min(canvas.width - 16, e.x));
+        }
+        e.timer += 0.04;
       } else {
-        e.y += 1.6; e.timer += 0.04; e.x += Math.sin(e.timer) * 1.6;
-        e.x = Math.max(16, Math.min(canvas.width - 16, e.x));
+        if (isH) {
+          e.x -= st.speed; e.timer += 0.04; e.y += Math.sin(e.timer) * st.sway;
+          e.y = Math.max(16, Math.min(canvas.height - 16, e.y));
+        } else {
+          e.y += st.speed; e.timer += 0.04; e.x += Math.sin(e.timer) * st.sway;
+          e.x = Math.max(16, Math.min(canvas.width - 16, e.x));
+        }
       }
 
+      // 射撃（タイプ別・shotTimerで一定間隔）
       const inScreen = isH ? e.x < canvas.width - 15 : e.y < canvas.height - 100;
-      if (!player.isRespawning && Math.floor(e.timer * 60) % 75 === 0 && inScreen) {
-        const baseA = Math.atan2(player.y - e.y, player.x - e.x), half = Math.floor(cfg.zakoWay / 2);
-        for (let w = -half; w <= half; w++) {
-          const a = baseA + w * 0.18;
-          enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * cfg.zakoSpeed, vy: Math.sin(a) * cfg.zakoSpeed, color: "#ff3b5c", radius: 4.5 });
+      e.shotTimer++;
+      if (!player.isRespawning && e.shotTimer >= st.shotInterval && inScreen) {
+        e.shotTimer = 0;
+        const baseA = Math.atan2(player.y - e.y, player.x - e.x);
+        if (e.type === "sniper") {
+          // 速い単発狙撃
+          const spd = cfg.zakoSpeed * 1.9;
+          enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(baseA) * spd, vy: Math.sin(baseA) * spd, color: "#c77dff", radius: 4.5 });
+          playBeep(700, "triangle", 0.04, 0.05);
+        } else if (e.type === "tank") {
+          // 5WAY扇状弾
+          for (let w = -2; w <= 2; w++) {
+            const a = baseA + w * 0.18, spd = cfg.zakoSpeed * 0.9;
+            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#ff3b5c", radius: 4.5 });
+          }
+        } else {
+          // ウィーバー：従来の難易度別WAY数
+          const half = Math.floor(cfg.zakoWay / 2);
+          for (let w = -half; w <= half; w++) {
+            const a = baseA + w * 0.18;
+            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * cfg.zakoSpeed, vy: Math.sin(a) * cfg.zakoSpeed, color: "#ff3b5c", radius: 4.5 });
+          }
         }
       }
 
@@ -627,11 +716,11 @@
 
       for (let j = playerBullets.length - 1; j >= 0; j--) {
         const pb = playerBullets[j]; if (!pb) continue;
-        if (Math.hypot(pb.x - e.x, pb.y - e.y) < 18 + pb.radius) {
+        if (Math.hypot(pb.x - e.x, pb.y - e.y) < st.radius + pb.radius) {
           e.hp -= pb.power; playerBullets.splice(j, 1);
           spawnExplosion(pb.x, pb.y, "#90e0ef", 3); playBeep(400, "sine", 0.05, 0.08);
           if (e.hp <= 0) {
-            score += 200; spawnExplosion(e.x, e.y, "#ffaa00", 12); playBeep(180, "triangle", 0.12, 0.15);
+            score += st.score; spawnExplosion(e.x, e.y, "#ffaa00", 12); playBeep(180, "triangle", 0.12, 0.15);
             if (Math.random() < 0.65) items.push({ x: e.x - (isH?8:0), y: e.y - (isH?0:8), vx: isH?-1.2:0, vy: isH?0:1.2, type: 'power' });
             if (Math.random() < 0.50) items.push({ x: e.x + (isH?8:0), y: e.y + (isH?0:8), vx: isH?-1.1:0, vy: isH?0:1.1, type: 'life' });
             enemies.splice(i, 1); break;
@@ -1002,15 +1091,32 @@
       ctx.restore();
     });
 
-    // 雑魚敵
+    // 雑魚敵（タイプ別に見た目を変える）
     enemies.forEach(e => {
+      const st = ENEMY_TYPES[e.type] || ENEMY_TYPES.weaver;
       ctx.save(); ctx.translate(e.x, e.y);
       if (isH) ctx.rotate(-Math.PI / 2);
-      ctx.fillStyle = "#3a86ff"; ctx.beginPath();
-      ctx.moveTo(0, 14); ctx.lineTo(-12, -10); ctx.lineTo(0, -5); ctx.lineTo(12, -10); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#60a5fa"; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(-12, -16, 24, 3);
-      ctx.fillStyle = "#ff4d6d"; ctx.fillRect(-12, -16, (e.hp / e.maxHp) * 24, 3);
+      ctx.fillStyle = st.color; ctx.strokeStyle = st.edge; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (e.type === "rusher") {
+        // 菱形
+        ctx.moveTo(0, -14); ctx.lineTo(11, 0); ctx.lineTo(0, 14); ctx.lineTo(-11, 0); ctx.closePath();
+      } else if (e.type === "sniper") {
+        // 丸＋中心点
+        ctx.arc(0, 0, 12, 0, 6.28);
+      } else if (e.type === "tank") {
+        // 六角形
+        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; const px = Math.cos(a) * 18, py = Math.sin(a) * 18; if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+        ctx.closePath();
+      } else {
+        // ウィーバー：従来の三角
+        ctx.moveTo(0, 14); ctx.lineTo(-12, -10); ctx.lineTo(0, -5); ctx.lineTo(12, -10); ctx.closePath();
+      }
+      ctx.fill(); ctx.stroke();
+      if (e.type === "sniper") { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(0, 0, 4, 0, 6.28); ctx.fill(); }
+      const barW = Math.round(st.radius * 1.4);
+      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(-barW / 2, -st.radius - 4, barW, 3);
+      ctx.fillStyle = "#ff4d6d"; ctx.fillRect(-barW / 2, -st.radius - 4, (e.hp / e.maxHp) * barW, 3);
       ctx.restore();
     });
 
