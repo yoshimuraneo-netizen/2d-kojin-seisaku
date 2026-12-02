@@ -139,9 +139,10 @@
   function pickEnemyType() {
     // 最初の8秒はウィーバーのみ、その後ラッシャーとスナイパー、
     // 18秒からタンクも出る（いきなり全種出て混乱しないように）
-    if (waveTime < 8) return "weaver";
+    // 中ボス撃破後は2周目の道中なので、waveTimeが0に戻っても全種出す
+    if (waveTime < 8 && !midboss.defeated) return "weaver";
     const r = Math.random();
-    if (waveTime >= 18) {
+    if (waveTime >= 18 || midboss.defeated) {
       if (r < 0.45) return "weaver";
       if (r < 0.65) return "rusher";
       if (r < 0.85) return "sniper";
@@ -451,6 +452,7 @@
       items.push({ x: midboss.x - (isH?0:15), y: midboss.y - (isH?15:0), vx: isH?-1.1:0, vy: isH?0:1.1, type: 'life' });
       items.push({ x: midboss.x + (isH?0:15), y: midboss.y + (isH?15:0), vx: isH?-1.2:0, vy: isH?0:1.2, type: 'power' });
       popups.push({ x: midboss.x, y: midboss.y - 20, text: "MID-BOSS CLEAR! +5000", color: "#ffd166", life: 90 });
+      popups.push({ x: canvas.width / 2, y: canvas.height / 2 - 60, text: "道中の弾幕強化！", color: "#ff4d6d", life: 90 });
       waveTime = 0; gameState = "WAVE";
     }
   }
@@ -511,7 +513,9 @@
     if (gameState !== "WAVE" || player.isRespawning) return;
     spawnTimer++;
     const isH = (scrollMode === "HORIZ");
-    if (spawnTimer % 65 === 0) {
+    // 中ボス撃破後は敵の出現も速くする（65F → 52F）
+    const spawnEvery = midboss.defeated ? 52 : 65;
+    if (spawnTimer % spawnEvery === 0) {
       enemies.push(spawnEnemy());
     }
     if (!midboss.defeated) {
@@ -686,25 +690,34 @@
       }
 
       // 射撃（タイプ別・shotTimerで一定間隔）
+      // 中ボス撃破後（midboss.defeated）は弾幕強化：
+      // 発射間隔0.8倍、ウィーバーWAY+2、スナイパー2連、タンク5WAY→7WAY
       const inScreen = isH ? e.x < canvas.width - 15 : e.y < canvas.height - 100;
+      const boosted = midboss.defeated;
+      const effInterval = Math.round(st.shotInterval * (boosted ? 0.8 : 1));
       e.shotTimer++;
-      if (!player.isRespawning && e.shotTimer >= st.shotInterval && inScreen) {
+      if (!player.isRespawning && e.shotTimer >= effInterval && inScreen) {
         e.shotTimer = 0;
         const baseA = Math.atan2(player.y - e.y, player.x - e.x);
         if (e.type === "sniper") {
-          // 速い単発狙撃
+          // 速い狙撃：撃破前は単発、撃破後は±0.12の2連
+          const offsets = boosted ? [-0.12, 0.12] : [0];
           const spd = cfg.zakoSpeed * 1.9;
-          enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(baseA) * spd, vy: Math.sin(baseA) * spd, color: "#c77dff", radius: 4.5 });
+          offsets.forEach(off => {
+            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(baseA + off) * spd, vy: Math.sin(baseA + off) * spd, color: "#c77dff", radius: 4.5 });
+          });
           playBeep(700, "triangle", 0.04, 0.05);
         } else if (e.type === "tank") {
-          // 5WAY扇状弾
-          for (let w = -2; w <= 2; w++) {
+          // 扇状弾：撃破前5WAY、撃破後7WAY
+          const halfWay = boosted ? 3 : 2;
+          for (let w = -halfWay; w <= halfWay; w++) {
             const a = baseA + w * 0.18, spd = cfg.zakoSpeed * 0.9;
             enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#ff3b5c", radius: 4.5 });
           }
         } else {
-          // ウィーバー：従来の難易度別WAY数
-          const half = Math.floor(cfg.zakoWay / 2);
+          // ウィーバー：難易度別WAY数＋撃破後+2
+          const way = cfg.zakoWay + (boosted ? 2 : 0);
+          const half = Math.floor(way / 2);
           for (let w = -half; w <= half; w++) {
             const a = baseA + w * 0.18;
             enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * cfg.zakoSpeed, vy: Math.sin(a) * cfg.zakoSpeed, color: "#ff3b5c", radius: 4.5 });
@@ -1571,6 +1584,10 @@
 
     ctx.fillStyle = autoShot ? "#06d6a0" : "#64748b";
     ctx.fillText(`AUTO: [${autoShot ? "ON" : "OFF"}] (C)`, 15, 78);
+    if (gameState === "WAVE" && midboss.defeated) {
+      ctx.fillStyle = "#ff4d6d";
+      ctx.fillText("弾幕強化中", 15, 96);
+    }
 
     ctx.textAlign = "right"; ctx.fillStyle = "#ffffff";
     if (gameState === "WAVE") {
