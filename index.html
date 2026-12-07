@@ -12,56 +12,116 @@
       display: flex; align-items: center; justify-content: center;
       width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; user-select: none;
     }
+    /* 左：弾幕シューティング画面 ／ 右：スコア・残機・ボムのパネル */
+    #game-layout { display: flex; flex: none; align-items: stretch; }
     #game-container {
       box-shadow: 0 0 35px rgba(0, 180, 255, 0.45);
-      border: 2px solid #3a4a6b; border-radius: 8px;
+      border: 2px solid #3a4a6b; border-radius: 8px 0 0 8px;
       transition: transform 0.7s cubic-bezier(0.25, 1, 0.35, 1);
       transform-origin: center center;
       flex: none; overflow: hidden; line-height: 0; box-sizing: border-box;
     }
     canvas { display: block; background: #05060a; cursor: pointer; width: 100%; height: 100%; }
-    .instructions {
-      position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%);
-      z-index: 10; margin: 0; padding: 5px 12px; border-radius: 6px;
-      background: rgba(5, 10, 25, 0.75);
-      font-size: 13px; color: #9cb1d6; text-align: center; line-height: 1.6;
-      white-space: nowrap; pointer-events: none;
+    #side-panel {
+      flex: none; box-sizing: border-box; overflow: hidden;
+      display: flex; flex-direction: column; gap: 1.2em;
+      padding: 1.2em 1.1em;
+      background: linear-gradient(180deg, #10182b 0%, #080a10 100%);
+      border: 2px solid #3a4a6b; border-left: none; border-radius: 0 8px 8px 0;
+      box-shadow: 0 0 35px rgba(0, 180, 255, 0.45);
+      font-family: 'Courier New', monospace, sans-serif;
     }
+    .panel-title {
+      font-size: 1.5em; font-weight: bold; letter-spacing: 0.2em;
+      text-align: center; color: #fff;
+      text-shadow: 0 0 18px rgba(255, 0, 127, 0.8);
+    }
+    .panel-label { font-size: 0.75em; letter-spacing: 0.25em; color: #9cb1d6; margin-bottom: 0.25em; }
+    .panel-value { font-size: 1.9em; font-weight: bold; line-height: 1.15; color: #06d6a0; word-break: break-all; }
+    .panel-value.life { color: #ff4d6d; letter-spacing: 0.1em; }
+    .panel-value.bomb { color: #00f5d4; letter-spacing: 0.1em; }
+    .panel-sub { font-size: 0.95em; color: #e0eeff; line-height: 1.7; }
+    #panel-boost { color: #ff4d6d; font-weight: bold; }
+    .panel-controls { margin-top: auto; font-size: 0.72em; color: #9cb1d6; line-height: 1.9; }
     .key {
-      background: #1c2638; border: 1px solid #4a638d; padding: 2px 6px; border-radius: 4px; color: #e0eeff;
+      background: #1c2638; border: 1px solid #4a638d; padding: 0.1em 0.4em; border-radius: 4px; color: #e0eeff;
     }
   </style>
 </head>
 <body>
 
-<div id="game-container">
-  <canvas id="canvas" width="480" height="640"></canvas>
-</div>
-<div class="instructions">
-  操作: <span class="key">↑↓←→</span> / <span class="key">WASD</span> 移動 |
-  <span class="key">Z</span> / <span class="key">SPACE</span> ショット・決定 |
-  <span class="key">C</span> オート連射切替 |
-  <span class="key">X</span> ボム |
-  <span class="key">Shift</span> 低速 |
-  <span class="key">R</span> タイトル
+<div id="game-layout">
+  <div id="game-container">
+    <canvas id="canvas" width="480" height="640"></canvas>
+  </div>
+  <aside id="side-panel" aria-label="スコア・残機・ボム">
+    <div class="panel-title">東弾幕信</div>
+    <div class="panel-item">
+      <div class="panel-label">SCORE / スコア</div>
+      <div id="panel-score" class="panel-value">0</div>
+    </div>
+    <div class="panel-item">
+      <div class="panel-label">LIFE / 残機</div>
+      <div id="panel-life" class="panel-value life">♥ ♥ ♥</div>
+    </div>
+    <div class="panel-item">
+      <div class="panel-label">BOMB / ボム</div>
+      <div id="panel-bomb" class="panel-value bomb">★ ★ ★</div>
+    </div>
+    <div class="panel-sub">
+      <div id="panel-diff">[NORMAL]</div>
+      <div id="panel-power">POWER: 2</div>
+      <div id="panel-auto">AUTO: [OFF] (C)</div>
+      <div id="panel-boost" style="display:none">弾幕強化中</div>
+    </div>
+    <div class="panel-controls">
+      操作<br>
+      <span class="key">↑↓←→</span> / <span class="key">WASD</span> 移動<br>
+      <span class="key">Z</span> / <span class="key">SPACE</span> ショット・決定<br>
+      <span class="key">C</span> オート連射切替<br>
+      <span class="key">X</span> ボム<br>
+      <span class="key">Shift</span> 低速<br>
+      <span class="key">R</span> タイトル
+    </div>
+  </aside>
 </div>
 
 <script>
 (() => {
+  const layout = document.getElementById("game-layout");
   const container = document.getElementById("game-container");
+  const panel = document.getElementById("side-panel");
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d");
+  const panelEls = {
+    score: document.getElementById("panel-score"),
+    life: document.getElementById("panel-life"),
+    bomb: document.getElementById("panel-bomb"),
+    diff: document.getElementById("panel-diff"),
+    power: document.getElementById("panel-power"),
+    auto: document.getElementById("panel-auto"),
+    boost: document.getElementById("panel-boost")
+  };
 
   // --- PCフルサイズ表示：内部解像度（480x640 / 640x480）はそのまま、
-  // 表示だけ縦横比を保って画面いっぱいに広げる ---
+  // 左のゲーム画面＋右パネル（内部幅240）の合計を、縦横比を保って画面いっぱいに広げる ---
+  const PANEL_W = 240;
   function fitGameToScreen() {
-    const aspect = canvas.width / canvas.height;
+    const totalW = canvas.width + PANEL_W;
+    const aspect = totalW / canvas.height;
     const vw = window.innerWidth, vh = window.innerHeight;
     let w, h;
     if (vw / vh > aspect) { h = vh; w = Math.floor(h * aspect); }
     else { w = vw; h = Math.floor(w / aspect); }
-    container.style.width = w + "px";
+    const gameW = Math.floor(w * canvas.width / totalW);
+    layout.style.width = w + "px";
+    layout.style.height = h + "px";
+    container.style.width = gameW + "px";
     container.style.height = h + "px";
+    panel.style.width = (w - gameW) + "px";
+    panel.style.height = h + "px";
+    // パネルの文字もゲームと同じ倍率で大きくする（中身はem単位）
+    panel.style.fontSize = (16 * (h / canvas.height)) + "px";
   }
   window.addEventListener("resize", fitGameToScreen);
   fitGameToScreen();
@@ -1569,26 +1629,28 @@
     ctx.restore();
   }
 
-  function drawHUD() {
-    ctx.save(); ctx.font = "13px monospace";
-    let lifeStr = ""; for (let i = 0; i < player.lives; i++) lifeStr += "♥ ";
-    ctx.fillStyle = "#ff4d6d"; ctx.fillText(`LIFE: ${lifeStr}(MAX:5)`, 15, 24);
-    let bStr = ""; for (let i = 0; i < player.bombs; i++) bStr += "★ ";
-    ctx.fillStyle = "#00f5d4"; ctx.fillText(`BOMB: ${bStr}`, 15, 42);
-    ctx.fillStyle = "#06d6a0"; ctx.textAlign = "right"; ctx.fillText(`SCORE: ${score}`, canvas.width - 15, 24);
-    ctx.textAlign = "left"; ctx.fillStyle = diffConfig[difficulty].color; ctx.fillText(`[${difficulty}]`, 15, 60);
-
+  // 右パネル（スコア・残機・ボムなど）を現在の状態に合わせる
+  const lastPanelText = {};
+  function setPanelText(key, el, text) {
+    if (lastPanelText[key] !== text) { el.textContent = text; lastPanelText[key] = text; }
+  }
+  function updateSidePanel() {
+    setPanelText("score", panelEls.score, score.toLocaleString());
+    setPanelText("life", panelEls.life, player.lives > 0 ? "♥ ".repeat(player.lives).trim() : "—");
+    setPanelText("bomb", panelEls.bomb, player.bombs > 0 ? "★ ".repeat(player.bombs).trim() : "—");
+    setPanelText("diff", panelEls.diff, `[${difficulty}]`);
     const isSp = boss.isSpellActive() || midboss.isSpellActive();
-    ctx.fillStyle = isSp ? (Math.floor(gameTime * 4) % 2 === 0 ? "#ff4d6d" : "#ffd166") : "#ffd166";
-    ctx.fillText(isSp ? "PWR: 1 (技中低下)" : `POWER: ${player.power}`, 75, 60);
+    setPanelText("power", panelEls.power, isSp ? "PWR: 1 (技中低下)" : `POWER: ${player.power}`);
+    setPanelText("auto", panelEls.auto, `AUTO: [${autoShot ? "ON" : "OFF"}] (C)`);
+    const boosted = gameState === "WAVE" && midboss.defeated;
+    const boostDisplay = boosted ? "" : "none";
+    if (panelEls.boost.style.display !== boostDisplay) panelEls.boost.style.display = boostDisplay;
+  }
 
-    ctx.fillStyle = autoShot ? "#06d6a0" : "#64748b";
-    ctx.fillText(`AUTO: [${autoShot ? "ON" : "OFF"}] (C)`, 15, 78);
-    if (gameState === "WAVE" && midboss.defeated) {
-      ctx.fillStyle = "#ff4d6d";
-      ctx.fillText("弾幕強化中", 15, 96);
-    }
-
+  function drawHUD() {
+    // スコア・残機・ボム・難易度・パワーは右パネルに表示するので、
+    // 左のゲーム画面には時間とボスHPだけ残す
+    ctx.save(); ctx.font = "13px monospace";
     ctx.textAlign = "right"; ctx.fillStyle = "#ffffff";
     if (gameState === "WAVE") {
       const r = Math.max(0, 30 - waveTime);
@@ -1649,6 +1711,7 @@
       timeAccumulator -= FIXED_STEP;
     }
     draw();
+    updateSidePanel();
     requestAnimationFrame(mainLoop);
   }
 
