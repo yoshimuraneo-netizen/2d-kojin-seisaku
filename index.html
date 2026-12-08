@@ -69,6 +69,7 @@
       <div id="panel-bomb" class="panel-value bomb">★ ★ ★</div>
     </div>
     <div class="panel-sub">
+      <div id="panel-stage">STAGE 1 / 3</div>
       <div id="panel-diff">[NORMAL]</div>
       <div id="panel-power">POWER: 2</div>
       <div id="panel-auto">AUTO: [OFF] (C)</div>
@@ -97,6 +98,7 @@
     score: document.getElementById("panel-score"),
     life: document.getElementById("panel-life"),
     bomb: document.getElementById("panel-bomb"),
+    stage: document.getElementById("panel-stage"),
     diff: document.getElementById("panel-diff"),
     power: document.getElementById("panel-power"),
     auto: document.getElementById("panel-auto"),
@@ -199,10 +201,10 @@
   function pickEnemyType() {
     // 最初の8秒はウィーバーのみ、その後ラッシャーとスナイパー、
     // 18秒からタンクも出る（いきなり全種出て混乱しないように）
-    // 中ボス撃破後は2周目の道中なので、waveTimeが0に戻っても全種出す
-    if (waveTime < 8 && !midboss.defeated) return "weaver";
+    // 中ボス撃破後とステージ2以降は、waveTimeが0に戻っても全種出す
+    if (waveTime < 8 && !midboss.defeated && stage === 1) return "weaver";
     const r = Math.random();
-    if (waveTime >= 18 || midboss.defeated) {
+    if (waveTime >= 18 || midboss.defeated || stage >= 2) {
       if (r < 0.45) return "weaver";
       if (r < 0.65) return "rusher";
       if (r < 0.85) return "sniper";
@@ -224,6 +226,25 @@
   // --- ゲーム状態 ---
   let gameState = "TITLE"; // TITLE, SELECT_STYLE, SELECT_DIFF, RANKING, WAVE, MIDBOSS_WARNING, MIDBOSS, WARNING, BOSS, BOSS_DEFEATED, RESULT, EXIT
   let gameTime = 0, waveTime = 0, score = 0;
+
+  // --- ステージ（全3ステージ）---
+  // 各ステージ：道中30秒 → 中ボス → 道中30秒（弾幕強化）→ ボス（スペル3つ）
+  // ステージが進むほどボスHP・弾速・敵の出現頻度が上がる
+  const MAX_STAGE = 3;
+  let stage = 1;
+  const STAGE_CONFIG = [
+    { title: "STAGE 1", name: "星屑の参道", midbossHp: 80, bossHp: 100, spawnEvery: 65, speedMul: 1.0,
+      midbossSpell: "星符「メテオスパイラル」",
+      bossSpells: ["幻光「スパイラルスターレーザー」", "波光「クロスウェイブレーザー」", "終符「極限弾幕レーザー結界」"] },
+    { title: "STAGE 2", name: "月影の回廊", midbossHp: 100, bossHp: 130, spawnEvery: 58, speedMul: 1.1,
+      midbossSpell: "月符「ルナティックシャワー」",
+      bossSpells: ["月光「ムーンスパイラルレーザー」", "波月「クロスムーンレーザー」", "終符「月蝕弾幕レーザー結界」"] },
+    { title: "STAGE 3", name: "終焉の結界", midbossHp: 120, bossHp: 160, spawnEvery: 52, speedMul: 1.2,
+      midbossSpell: "終符「エクリプスメテオ」",
+      bossSpells: ["終光「エンドスパイラルレーザー」", "波終「クロスエンドレーザー」", "終符「極限終焉レーザー結界」"] }
+  ];
+  function stageConfig() { return STAGE_CONFIG[stage - 1] || STAGE_CONFIG[0]; }
+  let stageAnnounce = null;
   let titleMenuIndex = 0, styleMenuIndex = 0, diffMenuIndex = 1;
   let screenShake = 0, whiteFlash = 0;
   let resultData = { isClear: false, rank: -1, finalScore: 0, time: 0, diff: "NORMAL" };
@@ -424,7 +445,8 @@
       this.targetY = isH ? canvas.height / 2 : 130;
       this.x = isH ? canvas.width + 70 : canvas.width / 2;
       this.y = isH ? canvas.height / 2 : -70;
-      this.hp = 80; this.active = false; this.defeated = false; this.phase = 0; this.timer = 0; this.spellAngle = 0; this.moveAngle = 0; this.shieldHitFlash = 0;
+      this.maxHp = stageConfig().midbossHp; this.hp = this.maxHp;
+      this.active = false; this.defeated = false; this.phase = 0; this.timer = 0; this.spellAngle = 0; this.moveAngle = 0; this.shieldHitFlash = 0;
     }
   };
 
@@ -438,7 +460,8 @@
       this.targetY = isH ? canvas.height / 2 : 130;
       this.x = isH ? canvas.width + 90 : canvas.width / 2;
       this.y = isH ? canvas.height / 2 : -90;
-      this.hp = 100; this.active = false; this.phase = 0; this.timer = 0; this.spellAngle = 0; this.moveAngle = 0; this.shieldHitFlash = 0; this.breakTimer = 0; this.pendingSpell = null; this.deathTimer = 0;
+      this.maxHp = stageConfig().bossHp; this.hp = this.maxHp;
+      this.active = false; this.phase = 0; this.timer = 0; this.spellAngle = 0; this.moveAngle = 0; this.shieldHitFlash = 0; this.breakTimer = 0; this.pendingSpell = null; this.deathTimer = 0;
     }
   };
 
@@ -446,10 +469,33 @@
   let spellAnnounce = null, spellBreakNotice = null, bombAnnounce = null, bossCutin = null;
 
   function resetGame() {
-    gameTime = 0; waveTime = 0; score = 0; screenShake = 0; whiteFlash = 0; timeAccumulator = 0; lastTimestamp = performance.now();
+    gameTime = 0; waveTime = 0; score = 0; stage = 1; spawnTimer = 0;
+    screenShake = 0; whiteFlash = 0; timeAccumulator = 0; lastTimestamp = performance.now();
     player.reset(); midboss.reset(); boss.reset();
     playerBullets = []; enemyBullets = []; lasers = []; enemies = []; items = []; particles = []; popups = [];
     spellAnnounce = null; spellBreakNotice = null; bombAnnounce = null; bossCutin = null;
+    stageAnnounce = { title: stageConfig().title, name: stageConfig().name, timer: 180 };
+    container.style.transform = "none";
+  }
+
+  // ボス撃破後、次のステージへ（スコア・パワー・残機は引き継ぐ）
+  function advanceStage() {
+    score += 10000;
+    stage++;
+    waveTime = 0; spawnTimer = 0;
+    const lifeGained = player.lives < player.maxLives;
+    player.lives = Math.min(player.maxLives, player.lives + 1);
+    player.bombs = 3; player.bombTimer = 0; player.invincibleTimer = 180; player.isRespawning = false;
+    const isH = (scrollMode === "HORIZ");
+    player.x = isH ? 110 : canvas.width / 2;
+    player.y = isH ? canvas.height / 2 : 530;
+    player.targetX = player.x; player.targetY = player.y;
+    midboss.reset(); boss.reset();
+    playerBullets = []; enemyBullets = []; lasers = []; enemies = []; items = [];
+    spellAnnounce = null; spellBreakNotice = null; bombAnnounce = null; bossCutin = null;
+    stageAnnounce = { title: stageConfig().title, name: stageConfig().name, timer: 180 };
+    popups.push({ x: canvas.width / 2, y: canvas.height / 2 + 60, text: lifeGained ? "STAGE CLEAR! +10000 / 残機+1" : "STAGE CLEAR! +10000", color: "#ffd166", life: 110 });
+    gameState = "WAVE";
     container.style.transform = "none";
   }
 
@@ -527,10 +573,12 @@
   }
 
   function checkBossPhaseBreak() {
-    if (boss.phase === 0 && boss.hp <= 75) { boss.hp = 75; onSpellBreak(1, "幻光「スパイラルスターレーザー」"); }
-    else if (boss.phase === 1 && boss.hp <= 50) { boss.hp = 50; onSpellBreak(2, "波光「クロスウェイブレーザー」"); }
-    else if (boss.phase === 2 && boss.hp <= 25) {
-      boss.hp = 25; onSpellBreak(3, "終符「極限弾幕レーザー結界」");
+    const spells = stageConfig().bossSpells;
+    const t1 = boss.maxHp * 0.75, t2 = boss.maxHp * 0.5, t3 = boss.maxHp * 0.25;
+    if (boss.phase === 0 && boss.hp <= t1) { boss.hp = t1; onSpellBreak(1, spells[0]); }
+    else if (boss.phase === 1 && boss.hp <= t2) { boss.hp = t2; onSpellBreak(2, spells[1]); }
+    else if (boss.phase === 2 && boss.hp <= t3) {
+      boss.hp = t3; onSpellBreak(3, spells[2]);
       const isH = (scrollMode === "HORIZ");
       items.push({ x: boss.x, y: boss.y, vx: isH?-1.1:0, vy: isH?0:1.1, type: 'life' });
       popups.push({ x: boss.x, y: boss.y - 25, text: "2個目の技突破! 残機(1UP)!", color: "#ff4d6d", life: 90 });
@@ -563,7 +611,7 @@
     if (gameState === "RESULT") return;
     if (isClear) score += 15000 + (player.lives * 2500) + (player.bombs * 1000);
     const rank = recordScore(score, difficulty, isClear);
-    resultData = { isClear, rank, finalScore: score, time: gameTime, diff: difficulty };
+    resultData = { isClear, rank, finalScore: score, time: gameTime, diff: difficulty, stage };
     gameState = "RESULT";
     container.style.transform = "none";
   }
@@ -573,8 +621,9 @@
     if (gameState !== "WAVE" || player.isRespawning) return;
     spawnTimer++;
     const isH = (scrollMode === "HORIZ");
-    // 中ボス撃破後は敵の出現も速くする（65F → 52F）
-    const spawnEvery = midboss.defeated ? 52 : 65;
+    // ステージが進むほど出現が速く、中ボス撃破後はさらに0.8倍
+    // （STAGE1: 65F→52F / STAGE2: 58F→46F / STAGE3: 52F→42F）
+    const spawnEvery = midboss.defeated ? Math.round(stageConfig().spawnEvery * 0.8) : stageConfig().spawnEvery;
     if (spawnTimer % spawnEvery === 0) {
       enemies.push(spawnEnemy());
     }
@@ -642,7 +691,11 @@
         spawnExplosion(boss.x, boss.y, "#fff", 20); spawnExplosion(boss.x, boss.y, "#ff007f", 15);
         playBeep(60, "sawtooth", 0.7, 0.4); playBeep(1200, "sine", 0.4, 0.25);
       }
-      if (boss.deathTimer <= 0) { boss.active = false; triggerResult(true); }
+      if (boss.deathTimer <= 0) {
+        boss.active = false;
+        if (stage < MAX_STAGE) advanceStage();
+        else triggerResult(true);
+      }
       updateParticlesAndPopups();
       return;
     }
@@ -719,7 +772,9 @@
       if (b.y < -20 || b.x < -20 || b.x > canvas.width + 20 || b.y > canvas.height + 20) playerBullets.splice(i, 1);
     }
 
-    const cfg = diffConfig[difficulty];
+    // 難易度設定にステージ倍率をかける（STAGE2: 弾速1.1倍 / STAGE3: 1.2倍）
+    const baseCfg = diffConfig[difficulty], sMul = stageConfig().speedMul;
+    const cfg = { ...baseCfg, zakoSpeed: baseCfg.zakoSpeed * sMul, bossSpeedMul: baseCfg.bossSpeedMul * sMul };
 
     // 雑魚敵
     updateSpawner();
@@ -814,7 +869,7 @@
         else { midboss.moveAngle += 0.03; midboss.x = Math.max(35, Math.min(canvas.width - 35, midboss.targetX + Math.sin(midboss.moveAngle) * 90)); }
       }
 
-      if (midboss.phase === 0 && midboss.hp <= 40) { midboss.phase = 1; triggerSpellCard("星符「メテオスパイラル」", false); }
+      if (midboss.phase === 0 && midboss.hp <= midboss.maxHp / 2) { midboss.phase = 1; triggerSpellCard(stageConfig().midbossSpell, false); }
 
       const isMidReady = isH ? midboss.x <= midboss.targetX + 5 : midboss.y >= midboss.targetY - 5;
       if (!player.isRespawning && player.bombTimer <= 0 && isMidReady) {
@@ -1083,6 +1138,7 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
     if (spellAnnounce && --spellAnnounce.timer <= 0) spellAnnounce = null;
+    if (stageAnnounce && --stageAnnounce.timer <= 0) stageAnnounce = null;
     if (spellBreakNotice && --spellBreakNotice.timer <= 0) spellBreakNotice = null;
     if (bombAnnounce && --bombAnnounce.timer <= 0) bombAnnounce = null;
     if (bossCutin && --bossCutin.timer <= 0) bossCutin = null;
@@ -1311,6 +1367,16 @@
       ctx.save(); ctx.fillStyle = "#ffd166"; ctx.font = "bold 24px sans-serif"; ctx.textAlign = "center";
       ctx.fillText(spellBreakNotice.text, canvas.width / 2, canvas.height / 2); ctx.restore();
     }
+    if (stageAnnounce) {
+      const fade = Math.min(1, stageAnnounce.timer / 40);
+      ctx.save(); ctx.globalAlpha = fade; ctx.textAlign = "center";
+      ctx.fillStyle = "#ffd166"; ctx.font = "bold 38px sans-serif";
+      ctx.shadowColor = "#ffaa00"; ctx.shadowBlur = 18;
+      ctx.fillText(stageAnnounce.title, canvas.width / 2, canvas.height / 2 - 10);
+      ctx.shadowBlur = 0; ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif";
+      ctx.fillText(stageAnnounce.name, canvas.width / 2, canvas.height / 2 + 28);
+      ctx.restore();
+    }
     if (bombAnnounce) {
       ctx.save(); ctx.fillStyle = "rgba(0, 30, 45, 0.9)";
       const by = (canvas.height - 64) / 2;
@@ -1332,7 +1398,7 @@
     }
     if (gameState === "BOSS_DEFEATED") {
       ctx.save(); ctx.fillStyle = "#ffd166"; ctx.font = "bold 24px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("撃破完了！！ BOSS DEFEATED", canvas.width / 2, canvas.height / 2); ctx.restore();
+      ctx.fillText(stage < MAX_STAGE ? `STAGE ${stage} CLEAR!!` : "撃破完了！！ BOSS DEFEATED", canvas.width / 2, canvas.height / 2); ctx.restore();
     }
     if (whiteFlash > 0.01) {
       ctx.fillStyle = `rgba(255, 255, 255, ${whiteFlash})`; ctx.fillRect(-20, -20, canvas.width + 40, canvas.height + 40);
@@ -1443,6 +1509,8 @@
     ctx.fillText("東 弾 幕 信", canvas.width / 2, 180);
     ctx.font = "italic bold 14px sans-serif"; ctx.fillStyle = "#4cc9f0";
     ctx.fillText("~ Fantastic Danmaku Chronicle ~", canvas.width / 2, 222);
+    ctx.font = "bold 14px sans-serif"; ctx.fillStyle = "#ffd166";
+    ctx.fillText("全3ステージ", canvas.width / 2, 252);
     ctx.restore();
 
     titleButtons.forEach((btn, idx) => {
@@ -1575,7 +1643,7 @@
       ctx.fillText(`★ NEW RECORD! [${resultData.diff}] RANK #${resultData.rank} IN TOP 5! ★`, canvas.width / 2, recY);
     }
 
-    const cardW = isH ? 420 : 380, cardH = isH ? 190 : 230;
+    const cardW = isH ? 420 : 380, cardH = isH ? 215 : 255;
     const cardX = (canvas.width - cardW) / 2, cardY = isH ? 100 : 170;
     ctx.fillStyle = "rgba(20, 32, 55, 0.85)"; ctx.strokeStyle = "#4a638d"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(cardX, cardY, cardW, cardH, 10); ctx.fill(); ctx.stroke();
@@ -1584,7 +1652,8 @@
     const gap = isH ? 28 : 35;
     let lineY = cardY + (isH ? 30 : 38);
 
-    ctx.fillText("DIFFICULTY", cardX + 30, lineY); ctx.fillStyle = diffConfig[resultData.diff].color; ctx.fillText(resultData.diff, cardX + (isH ? 240 : 210), lineY);
+    ctx.fillText("STAGE", cardX + 30, lineY); ctx.fillStyle = "#ffd166"; ctx.fillText(resultData.isClear ? `ALL CLEAR (${MAX_STAGE} / ${MAX_STAGE})` : `${resultData.stage || 1} / ${MAX_STAGE}`, cardX + (isH ? 240 : 210), lineY);
+    lineY += gap; ctx.fillStyle = "#94a3b8"; ctx.fillText("DIFFICULTY", cardX + 30, lineY); ctx.fillStyle = diffConfig[resultData.diff].color; ctx.fillText(resultData.diff, cardX + (isH ? 240 : 210), lineY);
     lineY += gap; ctx.fillStyle = "#94a3b8"; ctx.fillText("PLAY TIME", cardX + 30, lineY); ctx.fillStyle = "#fff"; ctx.fillText(formatStopwatch(resultData.time), cardX + (isH ? 240 : 210), lineY);
     lineY += gap; ctx.fillStyle = "#94a3b8"; ctx.fillText(clr ? "CLEAR BONUS" : "SURVIVAL", cardX + 30, lineY);
     ctx.fillStyle = clr ? "#06d6a0" : "#ff4d6d"; ctx.fillText(clr ? "+15,000 pts" : "RETIRED", cardX + (isH ? 240 : 210), lineY);
@@ -1596,11 +1665,11 @@
 
     // タイトルへ戻るボタン（横スクロールでも画面内に完全配置）
     const btnW = 210, btnH = 44;
-    const btnX = (canvas.width - btnW) / 2, btnY = isH ? 315 : 435;
+    const btnX = (canvas.width - btnW) / 2, btnY = isH ? 330 : 445;
     drawMenuButton({ x: btnX, y: btnY, w: btnW, h: btnH }, "タイトル画面へ", true);
 
     ctx.fillStyle = "#94a3b8"; ctx.font = "12px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("ENTER / SPACE / Z / クリック でタイトル画面へ戻る", canvas.width / 2, isH ? 385 : 515);
+    ctx.fillText("ENTER / SPACE / Z / クリック でタイトル画面へ戻る", canvas.width / 2, isH ? 400 : 520);
     ctx.restore();
   }
 
@@ -1638,6 +1707,7 @@
     setPanelText("score", panelEls.score, score.toLocaleString());
     setPanelText("life", panelEls.life, player.lives > 0 ? "♥ ".repeat(player.lives).trim() : "—");
     setPanelText("bomb", panelEls.bomb, player.bombs > 0 ? "★ ".repeat(player.bombs).trim() : "—");
+    setPanelText("stage", panelEls.stage, `STAGE ${stage} / ${MAX_STAGE}`);
     setPanelText("diff", panelEls.diff, `[${difficulty}]`);
     const isSp = boss.isSpellActive() || midboss.isSpellActive();
     setPanelText("power", panelEls.power, isSp ? "PWR: 1 (技中低下)" : `POWER: ${player.power}`);
