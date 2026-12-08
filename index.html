@@ -874,42 +874,119 @@
       const isMidReady = isH ? midboss.x <= midboss.targetX + 5 : midboss.y >= midboss.targetY - 5;
       if (!player.isRespawning && player.bombTimer <= 0 && isMidReady) {
         midboss.timer++;
-        if (midboss.phase === 0) {
-          if (midboss.timer % 40 === 0) {
-            const aim = Math.atan2(player.y - midboss.y, player.x - midboss.x), half = Math.floor(cfg.normalSpread / 2);
-            for (let k = -half; k <= half; k++) {
-              const a = aim + k * 0.17, spd = 1.5 * cfg.bossSpeedMul;
-              enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#ffbe0b", radius: 4.5 });
+        const aimMid = Math.atan2(player.y - midboss.y, player.x - midboss.x);
+        if (stage === 1) {
+          // STAGE1 中ボス：狙い扇＋全方位リング／スペルは螺旋＋狙い2連
+          if (midboss.phase === 0) {
+            if (midboss.timer % 40 === 0) {
+              const half = Math.floor(cfg.normalSpread / 2);
+              for (let k = -half; k <= half; k++) {
+                const a = aimMid + k * 0.17, spd = 1.5 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#ffbe0b", radius: 4.5 });
+              }
+              playBeep(480, "triangle", 0.04, 0.04);
             }
-            playBeep(480, "triangle", 0.04, 0.04);
+            if (midboss.timer % 65 === 0) {
+              const cnt = 12, b = midboss.timer * 0.05;
+              for (let a = 0; a < cnt; a++) {
+                const ang = b + a * (6.28 / cnt), spd = 1.2 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#fb5607", radius: 4.5 });
+              }
+            }
+          } else {
+            midboss.spellAngle += 0.08;
+            if (midboss.timer % 9 === 0) {
+              const arms = cfg.midbossSpellArms, spd = 1.35 * cfg.bossSpeedMul;
+              for (let a = 0; a < arms; a++) {
+                const ang = midboss.spellAngle + a * (6.28 / arms);
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ff007f", radius: 4.5 });
+              }
+            }
+            if (midboss.timer % 45 === 0) {
+              [-0.2, 0.2].forEach(offset => {
+                const spd = 1.6 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(aimMid + offset) * spd, vy: Math.sin(aimMid + offset) * spd, color: "#ffbe0b", radius: 5.5 });
+              });
+              playBeep(520, "triangle", 0.05, 0.04);
+            }
           }
-          if (midboss.timer % 65 === 0) {
-            const cnt = 12, b = midboss.timer * 0.05;
-            for (let a = 0; a < cnt; a++) {
-              const ang = b + a * (6.28 / cnt), spd = 1.2 * cfg.bossSpeedMul;
-              enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#fb5607", radius: 4.5 });
+        } else if (stage === 2) {
+          // STAGE2 中ボス：左右交差扇＋三日月アーチ／スペルは逆回転の二重螺旋
+          if (midboss.phase === 0) {
+            if (midboss.timer % 36 === 0) {
+              const side = Math.floor(midboss.timer / 36) % 2 === 0 ? -0.45 : 0.45;
+              const half = Math.floor(cfg.normalSpread / 2);
+              for (let k = -half; k <= half; k++) {
+                const a = aimMid + side + k * 0.15, spd = 1.5 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#a2d2ff", radius: 4.5 });
+              }
+              playBeep(560, "triangle", 0.04, 0.04);
+            }
+            if (midboss.timer % 80 === 0) {
+              for (let k = -4; k <= 4; k++) {
+                const a = aimMid + k * 0.2, spd = (1.35 - Math.abs(k) * 0.07) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#e0aaff", radius: 5 });
+              }
+              playBeep(440, "sine", 0.06, 0.04);
+            }
+          } else {
+            midboss.spellAngle += 0.07;
+            if (midboss.timer % 14 === 0) {
+              const arms = cfg.midbossSpellArms, spd = 1.3 * cfg.bossSpeedMul;
+              for (let a = 0; a < arms; a++) {
+                const ang1 = midboss.spellAngle + a * (6.28 / arms);
+                const ang2 = -midboss.spellAngle + a * (6.28 / arms) + 0.3;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang1) * spd, vy: Math.sin(ang1) * spd, color: "#90e0ef", radius: 4.5 });
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang2) * spd, vy: Math.sin(ang2) * spd, color: "#e0aaff", radius: 4.5 });
+              }
+            }
+            if (midboss.timer % 50 === 0) {
+              const spd = 1.9 * cfg.bossSpeedMul;
+              enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(aimMid) * spd, vy: Math.sin(aimMid) * spd, color: "#ffffff", radius: 5 });
+              playBeep(700, "sine", 0.05, 0.04);
             }
           }
         } else {
-          midboss.spellAngle += 0.08;
-          if (midboss.timer % 9 === 0) {
-            const arms = cfg.midbossSpellArms, spd = 1.35 * cfg.bossSpeedMul;
-            for (let a = 0; a < arms; a++) {
-              const ang = midboss.spellAngle + a * (6.28 / arms);
-              enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ff007f", radius: 4.5 });
+          // STAGE3 中ボス：隙間付きリング＋針弾ストリーム／スペルは花弁螺旋＋大リング
+          if (midboss.phase === 0) {
+            if (midboss.timer % 55 === 0) {
+              const cnt = 16, b = midboss.timer * 0.04;
+              for (let a = 0; a < cnt; a++) {
+                const ang = b + a * (6.28 / cnt);
+                const d = Math.atan2(Math.sin(ang - aimMid), Math.cos(ang - aimMid));
+                if (Math.abs(d) < 0.38) continue;
+                const spd = 1.25 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ff595e", radius: 4.5 });
+              }
+              playBeep(400, "square", 0.05, 0.04);
             }
-          }
-          if (midboss.timer % 45 === 0) {
-            const aim = Math.atan2(player.y - midboss.y, player.x - midboss.x);
-            [-0.2, 0.2].forEach(offset => {
-              const spd = 1.6 * cfg.bossSpeedMul;
-              enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(aim + offset) * spd, vy: Math.sin(aim + offset) * spd, color: "#ffbe0b", radius: 5.5 });
-            });
-            playBeep(520, "triangle", 0.05, 0.04);
+            if (midboss.timer % 48 === 0) {
+              [1.8, 2.15, 2.5].forEach(v => {
+                const spd = v * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(aimMid) * spd, vy: Math.sin(aimMid) * spd, color: "#ffd166", radius: 4 });
+              });
+            }
+          } else {
+            midboss.spellAngle += 0.09;
+            if (midboss.timer % 10 === 0) {
+              const arms = cfg.midbossSpellArms;
+              for (let a = 0; a < arms; a++) {
+                const ang = midboss.spellAngle + a * (6.28 / arms);
+                const spd = (1.3 + Math.sin(midboss.spellAngle * 3 + a) * 0.35) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: a % 2 === 0 ? "#ff0055" : "#ffbe0b", radius: 4.5 });
+              }
+            }
+            if (midboss.timer % 90 === 0) {
+              const cnt = 20, b = -midboss.timer * 0.03;
+              for (let a = 0; a < cnt; a++) {
+                const ang = b + a * (6.28 / cnt), spd = 1.0 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: midboss.x, y: midboss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#9d4edd", radius: 5 });
+              }
+              playBeep(360, "sawtooth", 0.08, 0.05);
+            }
           }
         }
       }
-
       const isMidHittable = isH ? midboss.x <= canvas.width - 40 : midboss.y >= 40;
       if (isMidHittable) {
         for (let j = playerBullets.length - 1; j >= 0; j--) {
@@ -924,7 +1001,6 @@
         }
       }
     }
-
     // 大ボス
     if (gameState === "BOSS" && boss.active) {
       if (boss.shieldHitFlash > 0) boss.shieldHitFlash--;
@@ -945,85 +1021,262 @@
       const isBossReady = isH ? boss.x <= boss.targetX + 5 : boss.y >= boss.targetY - 5;
       if (!player.isRespawning && boss.breakTimer <= 0 && player.bombTimer <= 0 && isBossReady) {
         boss.timer++;
-
-        if (boss.phase === 0) {
-          if (boss.timer % 46 === 0) {
-            const baseA = Math.atan2(player.y - boss.y, player.x - boss.x), half = Math.floor(cfg.normalSpread / 2);
-            for (let k = -half; k <= half; k++) {
-              const a = baseA + k * 0.16, spd = 1.6 * cfg.bossSpeedMul;
-              enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#48cae4", radius: 4.5 });
-            }
-            playBeep(520, "triangle", 0.05, 0.05);
-          }
-          if (boss.timer % 95 === 0) {
-            const aim = Math.atan2(player.y - boss.y, player.x - boss.x);
-            spawnLaser({ x: boss.x, y: boss.y, angle: aim, width: cfg.laserWidth, color: "#00f5d4", warnTime: cfg.laserWarnTime, activeTime: 28, followBoss: true });
-            playBeep(450, "sine", 0.1, 0.08);
-          }
-        } else if (boss.phase === 1) {
-          boss.spellAngle += 0.09;
-          if (boss.timer % 8 === 0) {
-            const arms = cfg.spell1Arms, spd = 1.3 * cfg.bossSpeedMul;
-            for (let a = 0; a < arms; a++) {
-              const ang = boss.spellAngle + a * (6.28 / arms);
-              enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ff4d6d", radius: 4.5 });
-            }
-          }
-          if (boss.timer % 140 === 0) {
-            for (let a = 0; a < 2; a++) {
-              spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * Math.PI, width: cfg.laserWidth, color: "#ffd166", warnTime: cfg.laserWarnTime, activeTime: 65, rotSpeed: cfg.laserRotSpeed, followBoss: true });
-            }
-            playBeep(650, "triangle", 0.15, 0.1);
-          }
-        } else if (boss.phase === 2) {
-          if (boss.timer % 15 === 0) {
-            const t = boss.timer * 0.08, w1 = Math.sin(t) * 0.5, w2 = -Math.sin(t) * 0.5, spd = 1.5 * cfg.bossSpeedMul;
-            cfg.spell2Offsets.forEach(off => {
-              if (isH) {
-                enemyBullets.push({ x: boss.x - 10, y: boss.y, vx: -spd, vy: Math.sin(w1 + off) * spd, color: "#9d4edd", radius: 5 });
-                enemyBullets.push({ x: boss.x - 10, y: boss.y, vx: -spd, vy: Math.sin(w2 + off) * spd, color: "#ffaa00", radius: 5 });
-              } else {
-                enemyBullets.push({ x: boss.x, y: boss.y + 10, vx: Math.sin(w1 + off) * spd, vy: spd, color: "#9d4edd", radius: 5 });
-                enemyBullets.push({ x: boss.x, y: boss.y + 10, vx: Math.sin(w2 + off) * spd, vy: spd, color: "#ffaa00", radius: 5 });
+        const aimBoss = Math.atan2(player.y - boss.y, player.x - boss.x);
+        if (stage === 1) {
+          // STAGE1 ボス：狙い扇＋狙撃レーザー／螺旋／交差波／大リング＋ストリーム
+          if (boss.phase === 0) {
+            if (boss.timer % 46 === 0) {
+              const half = Math.floor(cfg.normalSpread / 2);
+              for (let k = -half; k <= half; k++) {
+                const a = aimBoss + k * 0.16, spd = 1.6 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#48cae4", radius: 4.5 });
               }
-            });
-            playBeep(440, "sine", 0.04, 0.04);
-          }
-          if (boss.timer % 95 === 0) {
-            const isAlt = Math.floor(boss.timer / 95) % 2 === 0;
-            const ang = isH ? (isAlt ? 0.85 * Math.PI : 1.15 * Math.PI) : (isAlt ? 0.35 * Math.PI : 0.65 * Math.PI);
-            spawnLaser({ x: boss.x, y: boss.y, angle: ang, width: cfg.laserWidth, color: "#ff007f", warnTime: cfg.laserWarnTime, activeTime: 36, rotSpeed: isAlt ? 0.004 : -0.004, followBoss: true });
-            playBeep(720, "triangle", 0.15, 0.1);
-          }
-        } else if (boss.phase === 3) {
-          boss.spellAngle += 0.05;
-          if (boss.timer % 28 === 0) {
-            const cnt = cfg.spell3Count, spd = 1.2 * cfg.bossSpeedMul;
-            for (let a = 0; a < cnt; a++) {
-              const ang = boss.spellAngle + a * (6.28 / cnt);
-              enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#f72585", radius: 4.5 });
+              playBeep(520, "triangle", 0.05, 0.05);
             }
-            playBeep(700, "square", 0.06, 0.04);
-          }
-          if (boss.timer % 70 === 0) {
-            const aim = Math.atan2(player.y - boss.y, player.x - boss.x);
-            for (let s = 0; s < cfg.streamCount; s++) {
-              enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(aim) * (1.4 + s*0.35) * cfg.bossSpeedMul, vy: Math.sin(aim) * (1.4 + s*0.35) * cfg.bossSpeedMul, color: "#4cc9f0", radius: 5.5 });
+            if (boss.timer % 95 === 0) {
+              spawnLaser({ x: boss.x, y: boss.y, angle: aimBoss, width: cfg.laserWidth, color: "#00f5d4", warnTime: cfg.laserWarnTime, activeTime: 28, followBoss: true });
+              playBeep(450, "sine", 0.1, 0.08);
+            }
+          } else if (boss.phase === 1) {
+            boss.spellAngle += 0.09;
+            if (boss.timer % 8 === 0) {
+              const arms = cfg.spell1Arms, spd = 1.3 * cfg.bossSpeedMul;
+              for (let a = 0; a < arms; a++) {
+                const ang = boss.spellAngle + a * (6.28 / arms);
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ff4d6d", radius: 4.5 });
+              }
+            }
+            if (boss.timer % 140 === 0) {
+              for (let a = 0; a < 2; a++) {
+                spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * Math.PI, width: cfg.laserWidth, color: "#ffd166", warnTime: cfg.laserWarnTime, activeTime: 65, rotSpeed: cfg.laserRotSpeed, followBoss: true });
+              }
+              playBeep(650, "triangle", 0.15, 0.1);
+            }
+          } else if (boss.phase === 2) {
+            if (boss.timer % 15 === 0) {
+              const t = boss.timer * 0.08, w1 = Math.sin(t) * 0.5, w2 = -Math.sin(t) * 0.5, spd = 1.5 * cfg.bossSpeedMul;
+              cfg.spell2Offsets.forEach(off => {
+                if (isH) {
+                  enemyBullets.push({ x: boss.x - 10, y: boss.y, vx: -spd, vy: Math.sin(w1 + off) * spd, color: "#9d4edd", radius: 5 });
+                  enemyBullets.push({ x: boss.x - 10, y: boss.y, vx: -spd, vy: Math.sin(w2 + off) * spd, color: "#ffaa00", radius: 5 });
+                } else {
+                  enemyBullets.push({ x: boss.x, y: boss.y + 10, vx: Math.sin(w1 + off) * spd, vy: spd, color: "#9d4edd", radius: 5 });
+                  enemyBullets.push({ x: boss.x, y: boss.y + 10, vx: Math.sin(w2 + off) * spd, vy: spd, color: "#ffaa00", radius: 5 });
+                }
+              });
+              playBeep(440, "sine", 0.04, 0.04);
+            }
+            if (boss.timer % 95 === 0) {
+              const isAlt = Math.floor(boss.timer / 95) % 2 === 0;
+              const ang = isH ? (isAlt ? 0.85 * Math.PI : 1.15 * Math.PI) : (isAlt ? 0.35 * Math.PI : 0.65 * Math.PI);
+              spawnLaser({ x: boss.x, y: boss.y, angle: ang, width: cfg.laserWidth, color: "#ff007f", warnTime: cfg.laserWarnTime, activeTime: 36, rotSpeed: isAlt ? 0.004 : -0.004, followBoss: true });
+              playBeep(720, "triangle", 0.15, 0.1);
+            }
+          } else if (boss.phase === 3) {
+            boss.spellAngle += 0.05;
+            if (boss.timer % 28 === 0) {
+              const cnt = cfg.spell3Count, spd = 1.2 * cfg.bossSpeedMul;
+              for (let a = 0; a < cnt; a++) {
+                const ang = boss.spellAngle + a * (6.28 / cnt);
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#f72585", radius: 4.5 });
+              }
+              playBeep(700, "square", 0.06, 0.04);
+            }
+            if (boss.timer % 70 === 0) {
+              for (let sIdx = 0; sIdx < cfg.streamCount; sIdx++) {
+                const spd = (1.4 + sIdx * 0.35) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(aimBoss) * spd, vy: Math.sin(aimBoss) * spd, color: "#4cc9f0", radius: 5.5 });
+              }
+            }
+            if (boss.timer % 140 === 0) {
+              for (let a = 0; a < 2; a++) {
+                spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * Math.PI, width: cfg.laserWidth + 1, color: "#ff0055", warnTime: cfg.laserWarnTime, activeTime: 70, rotSpeed: -cfg.laserRotSpeed * 1.1, followBoss: true });
+              }
+            }
+            if (boss.timer % 100 === 0) {
+              spawnLaser({ x: boss.x, y: boss.y, angle: aimBoss, width: cfg.laserWidth, color: "#00f5d4", warnTime: Math.floor(cfg.laserWarnTime * 0.8), activeTime: 28, followBoss: true });
+              playBeep(850, "sine", 0.15, 0.12);
             }
           }
-          if (boss.timer % 140 === 0) {
-            for (let a = 0; a < 2; a++) {
-              spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * Math.PI, width: cfg.laserWidth + 1, color: "#ff0055", warnTime: cfg.laserWarnTime, activeTime: 70, rotSpeed: -cfg.laserRotSpeed * 1.1, followBoss: true });
+        } else if (stage === 2) {
+          // STAGE2 ボス：首振り扇＋双レーザー／逆回転二重螺旋／三筋の月雨／速度差リング＋三方レーザー
+          if (boss.phase === 0) {
+            if (boss.timer % 38 === 0) {
+              const center = aimBoss + Math.sin(boss.timer * 0.05) * 0.6;
+              const half = Math.floor(cfg.normalSpread / 2) + 1;
+              for (let k = -half; k <= half; k++) {
+                const a = center + k * 0.14, spd = 1.5 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#a2d2ff", radius: 4.5 });
+              }
+              playBeep(580, "triangle", 0.05, 0.05);
+            }
+            if (boss.timer % 110 === 0) {
+              [-0.4, 0.4].forEach(off => {
+                spawnLaser({ x: boss.x, y: boss.y, angle: aimBoss + off, width: cfg.laserWidth, color: "#90e0ef", warnTime: cfg.laserWarnTime, activeTime: 30, followBoss: true });
+              });
+              playBeep(500, "sine", 0.1, 0.08);
+            }
+          } else if (boss.phase === 1) {
+            boss.spellAngle += 0.08;
+            if (boss.timer % 12 === 0) {
+              const arms = cfg.spell1Arms, spd = 1.25 * cfg.bossSpeedMul;
+              for (let a = 0; a < arms; a++) {
+                const ang1 = boss.spellAngle + a * (6.28 / arms);
+                const ang2 = -boss.spellAngle + a * (6.28 / arms) + 0.26;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang1) * spd, vy: Math.sin(ang1) * spd, color: "#4cc9f0", radius: 4.5 });
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang2) * spd, vy: Math.sin(ang2) * spd, color: "#e0aaff", radius: 4.5 });
+              }
+            }
+            if (boss.timer % 140 === 0) {
+              for (let a = 0; a < 2; a++) {
+                spawnLaser({ x: boss.x, y: boss.y, angle: -boss.spellAngle + a * Math.PI, width: cfg.laserWidth, color: "#a2d2ff", warnTime: cfg.laserWarnTime, activeTime: 65, rotSpeed: -cfg.laserRotSpeed, followBoss: true });
+              }
+              playBeep(620, "triangle", 0.15, 0.1);
+            }
+          } else if (boss.phase === 2) {
+            if (boss.timer % 13 === 0) {
+              const t = boss.timer * 0.07, spd = 1.45 * cfg.bossSpeedMul;
+              [-1, 0, 1].forEach(lane => {
+                const wave = Math.sin(t + lane * 1.2) * 0.75;
+                if (isH) {
+                  enemyBullets.push({ x: boss.x - 10, y: boss.y + lane * 70, vx: -spd, vy: wave * spd, color: lane === 0 ? "#e0aaff" : "#4cc9f0", radius: 5 });
+                } else {
+                  enemyBullets.push({ x: boss.x + lane * 70, y: boss.y + 10, vx: wave * spd, vy: spd, color: lane === 0 ? "#e0aaff" : "#4cc9f0", radius: 5 });
+                }
+              });
+              playBeep(470, "sine", 0.04, 0.04);
+            }
+            if (boss.timer % 60 === 0) {
+              [-0.22, 0, 0.22].forEach(off => {
+                const spd = 1.7 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(aimBoss + off) * spd, vy: Math.sin(aimBoss + off) * spd, color: "#ffffff", radius: 5 });
+              });
+            }
+            if (boss.timer % 110 === 0) {
+              const isAlt = Math.floor(boss.timer / 110) % 2 === 0;
+              const ang = isH ? (isAlt ? 0.8 * Math.PI : 1.2 * Math.PI) : (isAlt ? 0.3 * Math.PI : 0.7 * Math.PI);
+              spawnLaser({ x: boss.x, y: boss.y, angle: ang, width: cfg.laserWidth, color: "#90e0ef", warnTime: cfg.laserWarnTime, activeTime: 36, rotSpeed: isAlt ? -0.005 : 0.005, followBoss: true });
+              playBeep(680, "triangle", 0.15, 0.1);
+            }
+          } else if (boss.phase === 3) {
+            boss.spellAngle += 0.06;
+            if (boss.timer % 32 === 0) {
+              const cnt = cfg.spell3Count;
+              for (let a = 0; a < cnt; a++) {
+                const ang = boss.spellAngle + a * (6.28 / cnt);
+                const spd = (a % 2 === 0 ? 1.0 : 1.45) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: a % 2 === 0 ? "#90e0ef" : "#e0aaff", radius: 4.5 });
+              }
+              playBeep(660, "square", 0.06, 0.04);
+            }
+            if (boss.timer % 80 === 0) {
+              for (let sIdx = 0; sIdx < cfg.streamCount; sIdx++) {
+                const spd = (1.5 + sIdx * 0.3) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(aimBoss) * spd, vy: Math.sin(aimBoss) * spd, color: "#ffffff", radius: 5.5 });
+              }
+            }
+            if (boss.timer % 150 === 0) {
+              for (let a = 0; a < 3; a++) {
+                spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * (6.28 / 3), width: cfg.laserWidth, color: "#a2d2ff", warnTime: cfg.laserWarnTime, activeTime: 70, rotSpeed: cfg.laserRotSpeed, followBoss: true });
+              }
             }
           }
-          if (boss.timer % 100 === 0) {
-            const aim = Math.atan2(player.y - boss.y, player.x - boss.x);
-            spawnLaser({ x: boss.x, y: boss.y, angle: aim, width: cfg.laserWidth, color: "#00f5d4", warnTime: Math.floor(cfg.laserWarnTime * 0.8), activeTime: 28, followBoss: true });
-            playBeep(850, "sine", 0.15, 0.12);
+        } else {
+          // STAGE3 ボス：散弾＋リング／脈動螺旋／隙間付き弾幕壁／二重リング＋四方レーザー
+          if (boss.phase === 0) {
+            if (boss.timer % 52 === 0) {
+              const half = Math.floor(cfg.normalSpread / 2) + 2;
+              for (let k = -half; k <= half; k++) {
+                const a = aimBoss + k * 0.13, spd = (1.75 - Math.abs(k) * 0.07) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#ff595e", radius: 4.5 });
+              }
+              playBeep(420, "sawtooth", 0.06, 0.05);
+            }
+            if (boss.timer % 90 === 0) {
+              const cnt = 12, b = boss.timer * 0.04;
+              for (let a = 0; a < cnt; a++) {
+                const ang = b + a * (6.28 / cnt), spd = 1.15 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ffbe0b", radius: 4.5 });
+              }
+            }
+            if (boss.timer % 100 === 0) {
+              [-0.25, 0.25].forEach(off => {
+                spawnLaser({ x: boss.x, y: boss.y, angle: aimBoss + off, width: cfg.laserWidth, color: "#ff0055", warnTime: cfg.laserWarnTime, activeTime: 30, followBoss: true });
+              });
+              playBeep(480, "sine", 0.1, 0.08);
+            }
+          } else if (boss.phase === 1) {
+            boss.spellAngle += 0.11;
+            if (boss.timer % 7 === 0) {
+              const arms = cfg.spell1Arms + 2;
+              const spd = (1.2 + Math.sin(boss.timer * 0.1) * 0.3) * cfg.bossSpeedMul;
+              for (let a = 0; a < arms; a++) {
+                const ang = boss.spellAngle + a * (6.28 / arms);
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: a % 2 === 0 ? "#ff0055" : "#ffbe0b", radius: 4.5 });
+              }
+            }
+            if (boss.timer % 130 === 0) {
+              for (let a = 0; a < 2; a++) {
+                spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * Math.PI, width: cfg.laserWidth + 1, color: "#ff595e", warnTime: cfg.laserWarnTime, activeTime: 60, rotSpeed: cfg.laserRotSpeed * 1.4, followBoss: true });
+              }
+              playBeep(600, "triangle", 0.15, 0.1);
+            }
+          } else if (boss.phase === 2) {
+            if (boss.timer % 70 === 0) {
+              const spd = 1.3 * cfg.bossSpeedMul;
+              if (isH) {
+                for (let y = 30; y <= canvas.height - 30; y += 48) {
+                  if (Math.abs(y - player.y) < 55) continue;
+                  enemyBullets.push({ x: canvas.width - 20, y, vx: -spd, vy: 0, color: "#ff595e", radius: 5.5 });
+                }
+              } else {
+                for (let x = 30; x <= canvas.width - 30; x += 48) {
+                  if (Math.abs(x - player.x) < 55) continue;
+                  enemyBullets.push({ x, y: 20, vx: 0, vy: spd, color: "#ff595e", radius: 5.5 });
+                }
+              }
+              playBeep(380, "square", 0.08, 0.05);
+            }
+            if (boss.timer % 55 === 0) {
+              const half = Math.floor(cfg.normalSpread / 2);
+              for (let k = -half; k <= half; k++) {
+                const a = aimBoss + k * 0.16, spd = 1.65 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: "#ffd166", radius: 4.5 });
+              }
+            }
+          } else if (boss.phase === 3) {
+            boss.spellAngle += 0.045;
+            if (boss.timer % 36 === 0) {
+              const cnt = cfg.spell3Count;
+              for (let a = 0; a < cnt; a++) {
+                const ang = boss.spellAngle + a * (6.28 / cnt), spd = 1.25 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#ff0055", radius: 4.5 });
+              }
+              const cnt2 = Math.floor(cnt / 2);
+              for (let a = 0; a < cnt2; a++) {
+                const ang = -boss.spellAngle + a * (6.28 / cnt2) + 0.11, spd = 0.95 * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color: "#9d4edd", radius: 5 });
+              }
+              playBeep(720, "square", 0.06, 0.04);
+            }
+            if (boss.timer % 60 === 0) {
+              for (let sIdx = 0; sIdx < cfg.streamCount + 1; sIdx++) {
+                const spd = (1.45 + sIdx * 0.3) * cfg.bossSpeedMul;
+                enemyBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(aimBoss) * spd, vy: Math.sin(aimBoss) * spd, color: "#ffd166", radius: 5.5 });
+              }
+            }
+            if (boss.timer % 160 === 0) {
+              for (let a = 0; a < 4; a++) {
+                spawnLaser({ x: boss.x, y: boss.y, angle: boss.spellAngle + a * (6.28 / 4), width: cfg.laserWidth + 1, color: "#ff0055", warnTime: cfg.laserWarnTime, activeTime: 70, rotSpeed: -cfg.laserRotSpeed * 1.2, followBoss: true });
+              }
+            }
+            if (boss.timer % 110 === 0) {
+              spawnLaser({ x: boss.x, y: boss.y, angle: aimBoss, width: cfg.laserWidth, color: "#ffd166", warnTime: Math.floor(cfg.laserWarnTime * 0.8), activeTime: 28, followBoss: true });
+              playBeep(880, "sine", 0.15, 0.12);
+            }
           }
         }
       }
-
       const isBossHittable = isH ? boss.x <= canvas.width - 50 : boss.y >= 50;
       if (boss.breakTimer <= 0 && gameState === "BOSS" && isBossHittable) {
         for (let j = playerBullets.length - 1; j >= 0; j--) {
@@ -1249,29 +1502,76 @@
       ctx.restore();
     });
 
-    // 中ボス
+    // 中ボス（見た目はステージごとに別：太陽／三日月／日蝕）
     if (gameState === "MIDBOSS" && midboss.active) {
+      const r = midboss.radius;
+      const auraColor = stage === 1 ? "#ff007f" : stage === 2 ? "#90e0ef" : "#ff0055";
       ctx.save(); ctx.translate(midboss.x, midboss.y);
       if (midboss.isSpellActive()) {
         ctx.save(); ctx.rotate(gameTime * 2.5);
-        ctx.strokeStyle = midboss.shieldHitFlash > 0 ? "#ffffff" : "#ff007f";
+        ctx.strokeStyle = midboss.shieldHitFlash > 0 ? "#ffffff" : auraColor;
         ctx.lineWidth = 2.5; ctx.setLineDash([12, 5]);
-        ctx.beginPath(); ctx.arc(0, 0, midboss.radius + 12 + Math.sin(gameTime * 9) * 3, 0, 6.28); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, r + 14 + Math.sin(gameTime * 9) * 3, 0, 6.28); ctx.stroke();
         ctx.restore();
       }
-      ctx.strokeStyle = midboss.isSpellActive() ? "#ff007f" : "#ffbe0b"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, midboss.radius + 6 + Math.sin(gameTime * 8) * 3, 0, 6.28); ctx.stroke();
-      ctx.fillStyle = midboss.isSpellActive() ? "#c1121f" : "#fb5607";
-      ctx.beginPath(); ctx.arc(0, 0, midboss.radius, 0, 6.28); ctx.fill();
-      ctx.strokeStyle = "#ffbe0b"; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.fillStyle = "#ffffff"; ctx.beginPath();
-      if (isH) ctx.arc(-6, 0, 6, 0, 6.28);
-      else ctx.arc(0, 6, 6, 0, 6.28);
-      ctx.fill();
+      if (stage === 1) {
+        // 太陽：回る光条＋橙のコア
+        ctx.save(); ctx.rotate(gameTime * 0.8); ctx.fillStyle = "#ffbe0b";
+        for (let i = 0; i < 8; i++) {
+          ctx.rotate(6.28 / 8);
+          ctx.beginPath(); ctx.moveTo(0, -r - 16); ctx.lineTo(-7, -r + 2); ctx.lineTo(7, -r + 2); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        ctx.strokeStyle = midboss.isSpellActive() ? "#ff007f" : "#ffbe0b"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, r + 6 + Math.sin(gameTime * 8) * 3, 0, 6.28); ctx.stroke();
+        ctx.fillStyle = midboss.isSpellActive() ? "#c1121f" : "#fb5607";
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+        ctx.strokeStyle = "#ffbe0b"; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = "#ffffff"; ctx.beginPath();
+        if (isH) ctx.arc(-6, 0, 6, 0, 6.28); else ctx.arc(0, 6, 6, 0, 6.28);
+        ctx.fill();
+      } else if (stage === 2) {
+        // 三日月：淡い月輪＋周る星＋藍のコア
+        ctx.fillStyle = "#e0aaff";
+        ctx.beginPath(); ctx.arc(-7, 0, r + 11, 0, 6.28); ctx.fill();
+        ctx.fillStyle = midboss.isSpellActive() ? "#7209b7" : "#3a0ca3";
+        ctx.beginPath(); ctx.arc(9, -5, r + 5, 0, 6.28); ctx.fill();
+        ctx.save(); ctx.rotate(-gameTime * 1.2); ctx.fillStyle = "#caf0f8";
+        for (let i = 0; i < 5; i++) {
+          ctx.rotate(6.28 / 5);
+          ctx.beginPath();
+          ctx.moveTo(0, -r - 20); ctx.lineTo(3, -r - 13); ctx.lineTo(0, -r - 8); ctx.lineTo(-3, -r - 13);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = midboss.isSpellActive() ? "#7209b7" : "#3a0ca3";
+        ctx.beginPath(); ctx.arc(0, 0, r - 3, 0, 6.28); ctx.fill();
+        ctx.strokeStyle = "#a2d2ff"; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = "#caf0f8"; ctx.beginPath();
+        if (isH) ctx.arc(-6, 0, 6, 0, 6.28); else ctx.arc(0, 6, 6, 0, 6.28);
+        ctx.fill();
+      } else {
+        // 日蝕：赤いコロナの棘＋黒いコア＋赤い眼
+        ctx.save(); ctx.rotate(gameTime * 0.5); ctx.fillStyle = "rgba(255, 0, 85, 0.85)";
+        for (let i = 0; i < 12; i++) {
+          ctx.rotate(6.28 / 12);
+          const len = i % 2 === 0 ? 22 : 13;
+          ctx.beginPath(); ctx.moveTo(0, -r - len); ctx.lineTo(-4, -r + 2); ctx.lineTo(4, -r + 2); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = midboss.isSpellActive() ? "#000000" : "#10002b";
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+        ctx.strokeStyle = "#ff0055"; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = "rgba(157, 78, 221, 0.8)"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, r - 8, 0, 6.28); ctx.stroke();
+        ctx.save(); ctx.shadowColor = "#ff0055"; ctx.shadowBlur = 12; ctx.fillStyle = "#ff0055";
+        ctx.beginPath();
+        if (isH) ctx.arc(-6, 0, 6, 0, 6.28); else ctx.arc(0, 6, 6, 0, 6.28);
+        ctx.fill(); ctx.restore();
+      }
       ctx.restore();
     }
-
-    // 大ボス
+    // 大ボス（見た目はステージごとに別：星の巫女／月の女王／終焉の魔王）
     if ((gameState === "BOSS" || gameState === "BOSS_DEFEATED") && boss.active) {
       if (gameState === "BOSS_DEFEATED") {
         if (boss.deathTimer > 25) {
@@ -1286,27 +1586,95 @@
           ctx.restore();
         }
       } else {
+        const r = boss.radius;
+        const auraColor = stage === 1 ? "rgba(0, 245, 212, 0.75)" : stage === 2 ? "rgba(162, 210, 255, 0.85)" : "rgba(255, 0, 85, 0.85)";
+        const breakBlink = boss.breakTimer > 0 && Math.floor(boss.breakTimer / 4) % 2 === 0;
         ctx.save(); ctx.translate(boss.x, boss.y);
         if (boss.isSpellActive()) {
           ctx.save(); ctx.rotate(gameTime * 2.2);
-          ctx.strokeStyle = boss.shieldHitFlash > 0 ? "#ffffff" : "rgba(0, 245, 212, 0.75)";
+          ctx.strokeStyle = boss.shieldHitFlash > 0 ? "#ffffff" : auraColor;
           ctx.lineWidth = 4; ctx.setLineDash([14, 6]);
-          ctx.beginPath(); ctx.arc(0, 0, boss.radius + 14 + Math.sin(gameTime * 8) * 3, 0, 6.28); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, r + 16 + Math.sin(gameTime * 8) * 3, 0, 6.28); ctx.stroke();
           ctx.restore();
         }
-        ctx.strokeStyle = boss.isSpellActive() ? `hsl(${(gameTime * 140) % 360}, 90%, 60%)` : "#48cae4"; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(0, 0, boss.radius + 8 + Math.sin(gameTime * 6) * 4, 0, 6.28); ctx.stroke();
-        ctx.fillStyle = boss.breakTimer > 0 && Math.floor(boss.breakTimer / 4) % 2 === 0 ? "#fff" : (boss.isSpellActive() ? "#9d0208" : "#7209b7");
-        ctx.beginPath(); ctx.arc(0, 0, boss.radius, 0, 6.28); ctx.fill();
-        ctx.strokeStyle = "#f72585"; ctx.lineWidth = 3; ctx.stroke();
-        ctx.fillStyle = "#fff"; ctx.beginPath();
-        if (isH) ctx.arc(-8, 0, 8, 0, 6.28);
-        else ctx.arc(0, 8, 8, 0, 6.28);
-        ctx.fill();
+        if (stage === 1) {
+          // 星の巫女：周る星の輪＋紫のコア
+          ctx.save(); ctx.rotate(gameTime * 1.4); ctx.fillStyle = "#ffd166";
+          for (let i = 0; i < 5; i++) {
+            ctx.rotate(6.28 / 5);
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const ang = -Math.PI / 2 + k * Math.PI / 5, rad = k % 2 === 0 ? 8 : 3.5;
+              const px = Math.cos(ang) * rad, py = -r - 16 + Math.sin(ang) * rad;
+              if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+          ctx.strokeStyle = boss.isSpellActive() ? `hsl(${(gameTime * 140) % 360}, 90%, 60%)` : "#48cae4"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(0, 0, r + 8 + Math.sin(gameTime * 6) * 4, 0, 6.28); ctx.stroke();
+          ctx.fillStyle = breakBlink ? "#fff" : (boss.isSpellActive() ? "#9d0208" : "#7209b7");
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+          ctx.strokeStyle = "#f72585"; ctx.lineWidth = 3; ctx.stroke();
+          ctx.fillStyle = "#fff"; ctx.beginPath();
+          if (isH) ctx.arc(-8, 0, 8, 0, 6.28); else ctx.arc(0, 8, 8, 0, 6.28);
+          ctx.fill();
+        } else if (stage === 2) {
+          // 月の女王：大きな三日月＋月相の珠＋深藍のコア
+          ctx.fillStyle = "#caf0f8";
+          ctx.beginPath(); ctx.arc(-9, -4, r + 15, 0, 6.28); ctx.fill();
+          ctx.fillStyle = breakBlink ? "#fff" : (boss.isSpellActive() ? "#3a0ca3" : "#023e8a");
+          ctx.beginPath(); ctx.arc(11, -9, r + 8, 0, 6.28); ctx.fill();
+          ctx.save(); ctx.rotate(-gameTime * 1.0);
+          for (let i = 0; i < 4; i++) {
+            ctx.rotate(6.28 / 4);
+            ctx.fillStyle = i % 2 === 0 ? "#e0aaff" : "#90e0ef";
+            ctx.beginPath(); ctx.arc(0, -r - 18, 5, 0, 6.28); ctx.fill();
+          }
+          ctx.restore();
+          ctx.fillStyle = breakBlink ? "#fff" : (boss.isSpellActive() ? "#3a0ca3" : "#023e8a");
+          ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, 6.28); ctx.fill();
+          ctx.strokeStyle = "#90e0ef"; ctx.lineWidth = 3; ctx.stroke();
+          ctx.strokeStyle = "#caf0f8"; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(0, -r + 12, 7, Math.PI * 0.3, Math.PI * 1.7); ctx.stroke();
+          ctx.fillStyle = "#caf0f8"; ctx.beginPath();
+          if (isH) ctx.arc(-8, 0, 8, 0, 6.28); else ctx.arc(0, 8, 8, 0, 6.28);
+          ctx.fill();
+        } else {
+          // 終焉の魔王：蝙蝠の翼＋王冠＋黒いコア＋赤い眼
+          const flap = Math.sin(gameTime * 6) * 6;
+          ctx.fillStyle = "#370617"; ctx.strokeStyle = "#ff0055"; ctx.lineWidth = 2;
+          [-1, 1].forEach(dir => {
+            ctx.beginPath();
+            ctx.moveTo(dir * (r - 8), -8);
+            ctx.lineTo(dir * (r + 40), -28 + flap);
+            ctx.lineTo(dir * (r + 27), -3);
+            ctx.lineTo(dir * (r + 44), 12 + flap);
+            ctx.lineTo(dir * (r + 14), 17);
+            ctx.lineTo(dir * (r - 5), 15);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          });
+          ctx.fillStyle = "#ffbe0b";
+          for (let i = -2; i <= 2; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * 11 - 5, -r + 4);
+            ctx.lineTo(i * 11, -r - (i === 0 ? 20 : 13));
+            ctx.lineTo(i * 11 + 5, -r + 4);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.fillStyle = breakBlink ? "#fff" : (boss.isSpellActive() ? "#370617" : "#10002b");
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+          ctx.strokeStyle = "#ff0055"; ctx.lineWidth = 3.5; ctx.stroke();
+          ctx.strokeStyle = "rgba(157, 78, 221, 0.8)"; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(0, 0, r - 9, 0, 6.28); ctx.stroke();
+          ctx.save(); ctx.shadowColor = "#ff0055"; ctx.shadowBlur = 14; ctx.fillStyle = "#ff0055";
+          ctx.beginPath();
+          if (isH) ctx.arc(-8, 0, 8, 0, 6.28); else ctx.arc(0, 8, 8, 0, 6.28);
+          ctx.fill(); ctx.restore();
+        }
         ctx.restore();
       }
     }
-
     // プレイヤー弾
     const isSpell = boss.isSpellActive() || midboss.isSpellActive();
     playerBullets.forEach(b => {
